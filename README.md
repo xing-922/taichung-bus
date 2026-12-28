@@ -2,7 +2,7 @@
 
 搜尋任意台中公車路線、收藏常用站牌、看即時到站時間的 Android App，含桌面小工具。
 
-**[下載 APK](https://xing-922.github.io/taichung-bus/download.html)**　·　[網頁版](https://xing-922.github.io/taichung-bus/)　·　[Releases](https://github.com/xing-922/taichung-bus/releases)　·　[更新紀錄](CHANGELOG.md)
+**[下載 APK](https://github.com/xing-922/taichung-bus/releases/latest/download/taichung-bus.apk)**　·　[網頁版](https://xing-922.github.io/taichung-bus/)　·　[Releases](https://github.com/xing-922/taichung-bus/releases)　·　[更新紀錄](CHANGELOG.md)
 
 > 目前 APK 版本 **0.1.6**；安裝後第一次開啟會自動熱更新網頁部分到 **0.1.7**，不用重裝。
 
@@ -28,7 +28,7 @@
 
 ## 下載與安裝
 
-1. 開 [下載頁](https://xing-922.github.io/taichung-bus/download.html)，下載 `taichung-bus.apk`
+1. 到 [Releases](https://github.com/xing-922/taichung-bus/releases/latest) 下載 `taichung-bus.apk`（或點上方「下載 APK」直接下載最新版）
 2. 點下載好的檔案安裝
 3. 第一次安裝會跳「不明來源」或「封鎖安裝」提示，允許這次安裝即可
    - 這是因為 APK 不是從 Google Play 下載的，不是檔案有問題
@@ -65,7 +65,6 @@
 
 - `index.html`／`app.js`／`app.css`／`master-ui/` — App 與網頁版共用的介面
 - `manifest.json` — 熱更新版號與每檔的 sha256，App 下載後驗證通過才套用
-- `download.html` — APK 下載頁
 - `CHANGELOG.md` — 更新紀錄
 
 原生部分（桌面小工具、權限、Java 外殼）更新仍需新版 APK，會放在
