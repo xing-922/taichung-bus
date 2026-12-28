@@ -231,3 +231,17 @@ html, body, main, .page { min-height: 0 !important; height: auto; }
 main { grid-auto-rows: auto; align-content: start; }
 .page { grid-auto-rows: auto; align-content: start; }
 .app-footer { margin-top: 2px; }
+
+/* v7（0.1.7）站名完整顯示：Master UI .list-title/.list-description 預設
+   nowrap＋ellipsis 會把「新光/遠百(專用道)」裁成「新光/遠…」，改換行不截斷。
+   同類一起改：收藏/站牌列表的站名與副行、路線候選起訖站。 */
+.stop-main { flex: 1 1 auto; }
+.stop-name, .stop-sub, .route-candidate-dir {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.stop-name { display: flex; align-items: flex-start; gap: 6px; }
+.stop-name .badge { flex: none; margin-top: 2px; }
