@@ -1,9 +1,9 @@
 {
-  "version": "0.1.7",
+  "version": "0.1.8",
   "files": {
-    "index.html": "bdbe422cc7eb75d2772196abd21549a19183e6ae936485650dd2628f7042feae",
-    "app.js": "3bd54a9893a3ff1aee604e44b5546c93c53c14d7e6504613ee1fefdfa4edfbaa",
-    "app.css": "59d66fbe347b218d41367fcfd958dbca471942624ece8cbac7e594c0037b38b5",
+    "index.html": "206a7497d22b05b92c1bfb66d2ded0eeef5782a78e8c82ec32dca7aa8326fb22",
+    "app.js": "1ae97381c90e00a688b7a62276fef6bcb0fdc2822e48c6c28a15e7d6cac54525",
+    "app.css": "4331ee8263702b9406aad7a6dca8aeebc0bf5913c5d8de539ea6b155be1caf16",
     "master-ui/base.css": "0f96266258781a45be10890b89aedaae84c649e1678bd6943eb1b3636b3f1327",
     "master-ui/standalone.css": "41ec6b824fa8ba44a24a8ef3dea51a52c899d610b35fcc4d3396a2decc4a8dac",
     "master-ui/LICENSE.txt": "c232c45ace1f2a8f613ba321a4bd71ac52c1eefe08fd37a1185e333b3a707295"

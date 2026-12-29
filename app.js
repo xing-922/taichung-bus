@@ -1,3 +1,315 @@
+/* motion.js 內嵌版 sha256:9992f84c(熱更新五檔清單不變) */
+/*
+ * motion.js — 原生輕量動效包（單檔、零依賴、不用 build）
+ * 用法（瀏覽器）：以 script 標籤載入 motion.js 後用 window.Motion
+ * 用法（node 測試）：const Motion = require('./motion.js')
+ * 設計取向：黑色緊湊、克制節奏；不加高光、不加藍色白邊、不放大觸控目標。
+ */
+(function (root, factory) {
+  'use strict';
+  var api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.Motion = api;
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  /* ---------- 緩動函數：輸入 t∈[0,1]，輸出進度 ---------- */
+  function clamp01(t) { return t < 0 ? 0 : t > 1 ? 1 : t; }
+
+  var easing = {
+    linear: function (t) { return clamp01(t); },
+    // 面板開關、數字滾動的預設：快起慢收，不浮誇
+    easeOutCubic: function (t) { t = clamp01(t); return 1 - Math.pow(1 - t, 3); },
+    easeOutQuart: function (t) { t = clamp01(t); return 1 - Math.pow(1 - t, 4); },
+    // 版面讓位、位置互換用
+    easeInOutCubic: function (t) {
+      t = clamp01(t);
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    },
+    // 彈簧近似（輕微過衝，s 比常見的 1.7 小，克制版）：落位、彈出用
+    spring: function (t) {
+      t = clamp01(t);
+      var s = 1.15, u = t - 1;
+      return 1 + (s + 1) * u * u * u + s * u * u;
+    }
+  };
+
+  /* ---------- 預設節奏（JS 與 CSS 共用同一組數值） ---------- */
+  var presets = {
+    durationFast: 140,   // 讓位、小狀態變化
+    duration: 220,       // 面板開關
+    durationSlow: 320,   // 大面積版面移動
+    numberDuration: 500  // 數字滾動
+  };
+
+  var cssText = [
+    ':root{',
+    '  --motion-duration-fast:' + presets.durationFast + 'ms;',
+    '  --motion-duration:' + presets.duration + 'ms;',
+    '  --motion-duration-slow:' + presets.durationSlow + 'ms;',
+    '  --motion-ease-out:cubic-bezier(.22,1,.36,1);',
+    '  --motion-ease-in-out:cubic-bezier(.65,0,.35,1);',
+    '  --motion-ease-spring:cubic-bezier(.34,1.25,.64,1);',
+    '}',
+    '.motion-panel{transition:opacity var(--motion-duration) var(--motion-ease-out),',
+    '  transform var(--motion-duration) var(--motion-ease-out);}',
+    '.motion-shift{transition:transform var(--motion-duration-fast) var(--motion-ease-in-out);}',
+    '.motion-dragging{opacity:.92;position:relative;z-index:2;transition:none;}',
+    '@media (prefers-reduced-motion: reduce){',
+    '  .motion-panel,.motion-shift{transition:none;}',
+    '}'
+  ].join('\n');
+
+  function injectCss(doc) {
+    doc = doc || (typeof document !== 'undefined' ? document : null);
+    if (!doc || doc.getElementById('motion-css')) return null;
+    var style = doc.createElement('style');
+    style.id = 'motion-css';
+    style.textContent = cssText;
+    (doc.head || doc.documentElement).appendChild(style);
+    return style;
+  }
+
+  function prefersReducedMotion() {
+    return typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  /* ---------- 數字滾動 ---------- */
+  var numberState = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+  function stateOf(el) {
+    if (numberState) return numberState.get(el);
+    return el.__motionNumberState;
+  }
+  function setState(el, st) {
+    if (numberState) numberState.set(el, st);
+    else el.__motionNumberState = st;
+  }
+  function parseShown(el) {
+    var n = parseFloat(String(el && el.textContent != null ? el.textContent : '')
+      .replace(/[^0-9.\-]/g, ''));
+    return isFinite(n) ? n : 0;
+  }
+  function interpolate(st, nowMs) {
+    if (!st || st.done) return st ? st.to : 0;
+    var t = st.duration > 0 ? clamp01((nowMs - st.start) / st.duration) : 1;
+    return st.from + (st.to - st.from) * st.easing(t);
+  }
+
+  /*
+   * animateNumber(el, to, opts)
+   * opts: from / duration / format(v)->string / easing / onDone /
+   *       reducedMotion（覆寫偵測）/ raf / now（測試注入）
+   * 中斷重呼叫：從目前插值位置接續，不跳回起點；被中斷的那次 onDone 不觸發。
+   * 回傳 handle：{ cancel(), value() }
+   */
+  function animateNumber(el, to, opts) {
+    opts = opts || {};
+    var now = opts.now || function () {
+      return typeof performance !== 'undefined' ? performance.now() : Date.now();
+    };
+    var raf = opts.raf || (typeof requestAnimationFrame === 'function'
+      ? function (cb) { return requestAnimationFrame(cb); }
+      : function (cb) { return setTimeout(function () { cb(now()); }, 16); });
+    var format = opts.format || function (v) { return String(Math.round(v)); };
+    var ease = opts.easing || easing.easeOutCubic;
+    var duration = opts.duration != null ? opts.duration : presets.numberDuration;
+    var reduced = opts.reducedMotion != null ? opts.reducedMotion : prefersReducedMotion();
+
+    var prev = stateOf(el);
+    var from = opts.from != null ? opts.from
+      : prev ? interpolate(prev, now())   // 接續目前顯示值
+      : parseShown(el);
+
+    var st = {
+      from: from, to: to, start: now(), duration: duration,
+      easing: ease, done: false, cancelled: false, current: from
+    };
+    setState(el, st); // 舊動畫的 frame 看到 state 已換人就自行停下
+
+    function finish() {
+      st.done = true;
+      st.current = to;
+      el.textContent = format(to);
+      if (opts.onDone) opts.onDone(to);
+    }
+
+    if (reduced || duration <= 0 || from === to) {
+      finish();
+      return { cancel: function () {}, value: function () { return to; } };
+    }
+
+    el.textContent = format(from);
+    function frame(ts) {
+      if (st.cancelled || stateOf(el) !== st) return;
+      var t = clamp01(((typeof ts === 'number' ? ts : now()) - st.start) / duration);
+      st.current = st.from + (st.to - st.from) * ease(t);
+      if (t >= 1) { finish(); return; }
+      el.textContent = format(st.current);
+      raf(frame);
+    }
+    raf(frame);
+
+    return {
+      cancel: function () { st.cancelled = true; },
+      value: function () { return interpolate(st, now()); }
+    };
+  }
+
+  /* ---------- 拖拽排序（純邏輯抽出可測） ---------- */
+  // otherCenters：被拖項以外各項的中心 Y（由上而下）；draggedCenter：被拖項目前中心 Y
+  // 回傳落位後在最終清單中的索引
+  function computeInsertionIndex(otherCenters, draggedCenter) {
+    var i = 0;
+    while (i < otherCenters.length && otherCenters[i] < draggedCenter) i++;
+    return i;
+  }
+  function moveInArray(arr, from, to) {
+    var out = arr.slice();
+    var item = out.splice(from, 1)[0];
+    out.splice(to, 0, item);
+    return out;
+  }
+
+  /*
+   * makeSortable(listEl, opts)
+   * opts: itemSelector（預設直接子元素）/ handleSelector（拖曳把手；不給則整項可拖）/
+   *       longPress（ms，>0 時需長按才開始拖，適合整項可拖又要能捲動的清單）/
+   *       reducedMotion / onReorder(oldIndex, newIndex, items)
+   * 回傳 { destroy() }
+   */
+  function makeSortable(listEl, opts) {
+    opts = opts || {};
+    var reduced = opts.reducedMotion != null ? opts.reducedMotion : prefersReducedMotion();
+    var drag = null;      // 進行中的拖曳
+    var pressTimer = null;
+
+    function items() {
+      var kids = Array.prototype.slice.call(listEl.children);
+      if (!opts.itemSelector) return kids;
+      return kids.filter(function (el) { return el.matches(opts.itemSelector); });
+    }
+    // 觸控拖曳不捲頁：把手（或整項）touch-action:none
+    items().forEach(function (el) {
+      var grip = opts.handleSelector ? el.querySelector(opts.handleSelector) : el;
+      if (grip) grip.style.touchAction = 'none';
+    });
+
+    function begin(e, item) {
+      var list = items();
+      var rects = list.map(function (el) { return el.getBoundingClientRect(); });
+      var index = list.indexOf(item);
+      var gap = list.length > 1
+        ? Math.max(0, rects[1].top - rects[0].bottom) : 0;
+      drag = {
+        item: item, list: list, rects: rects, gap: gap,
+        oldIndex: index, targetIndex: index,
+        startY: e.clientY, pointerId: e.pointerId,
+        height: rects[index].height
+      };
+      item.classList.add('motion-dragging');
+      if (item.setPointerCapture && e.pointerId != null) {
+        try { item.setPointerCapture(e.pointerId); } catch (err) { /* 忽略 */ }
+      }
+    }
+
+    function move(e) {
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      if (e.cancelable) e.preventDefault();
+      var dy = e.clientY - drag.startY;
+      drag.item.style.transform = 'translateY(' + dy + 'px)';
+      var draggedCenter = drag.rects[drag.oldIndex].top + drag.height / 2 + dy;
+      var otherCenters = drag.rects
+        .filter(function (_, j) { return j !== drag.oldIndex; })
+        .map(function (r) { return r.top + r.height / 2; });
+      drag.targetIndex = computeInsertionIndex(otherCenters, draggedCenter);
+      var shift = drag.height + drag.gap;
+      drag.list.forEach(function (el, j) {
+        if (j === drag.oldIndex) return;
+        var y = 0;
+        if (drag.targetIndex > drag.oldIndex && j > drag.oldIndex && j <= drag.targetIndex) y = -shift;
+        else if (drag.targetIndex < drag.oldIndex && j < drag.oldIndex && j >= drag.targetIndex) y = shift;
+        el.style.transition = reduced ? 'none'
+          : 'transform ' + presets.durationFast + 'ms cubic-bezier(.65,0,.35,1)';
+        el.style.transform = y ? 'translateY(' + y + 'px)' : '';
+      });
+    }
+
+    function end() {
+      if (!drag) return;
+      var d = drag;
+      drag = null;
+      d.list.forEach(function (el) {
+        el.style.transform = '';
+        el.style.transition = '';
+      });
+      d.item.classList.remove('motion-dragging');
+      if (d.targetIndex !== d.oldIndex) {
+        var ordered = moveInArray(d.list, d.oldIndex, d.targetIndex);
+        ordered.forEach(function (el) { listEl.appendChild(el); });
+        if (opts.onReorder) opts.onReorder(d.oldIndex, d.targetIndex, ordered);
+      }
+    }
+
+    function onPointerDown(e) {
+      if (drag || (e.button != null && e.button !== 0)) return;
+      var grip = opts.handleSelector
+        ? e.target.closest(opts.handleSelector) : null;
+      if (opts.handleSelector && !grip) return;
+      var item = items().filter(function (el) { return el.contains(e.target); })[0];
+      if (!item) return;
+      if (opts.longPress > 0) {
+        var startX = e.clientX, startY = e.clientY;
+        pressTimer = setTimeout(function () { pressTimer = null; begin(e, item); }, opts.longPress);
+        var cancelPress = function (ev) {
+          if (Math.abs(ev.clientX - startX) > 8 || Math.abs(ev.clientY - startY) > 8) {
+            clearTimeout(pressTimer); pressTimer = null;
+            listEl.removeEventListener('pointermove', cancelPress);
+          }
+        };
+        listEl.addEventListener('pointermove', cancelPress);
+        setTimeout(function () { listEl.removeEventListener('pointermove', cancelPress); },
+          opts.longPress + 50);
+      } else {
+        begin(e, item);
+      }
+    }
+    function onPointerUp() {
+      if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+      end();
+    }
+
+    listEl.addEventListener('pointerdown', onPointerDown);
+    listEl.addEventListener('pointermove', move);
+    listEl.addEventListener('pointerup', onPointerUp);
+    listEl.addEventListener('pointercancel', onPointerUp);
+
+    return {
+      destroy: function () {
+        listEl.removeEventListener('pointerdown', onPointerDown);
+        listEl.removeEventListener('pointermove', move);
+        listEl.removeEventListener('pointerup', onPointerUp);
+        listEl.removeEventListener('pointercancel', onPointerUp);
+        end();
+      }
+    };
+  }
+
+  return {
+    easing: easing,
+    presets: presets,
+    cssText: cssText,
+    injectCss: injectCss,
+    prefersReducedMotion: prefersReducedMotion,
+    animateNumber: animateNumber,
+    makeSortable: makeSortable,
+    computeInsertionIndex: computeInsertionIndex,
+    moveInArray: moveInArray
+  };
+});
+
 'use strict';
 
 /* 台中公車追蹤 — 搜尋任意路線即時到站（無快捷路線，只留搜尋）
@@ -581,6 +893,38 @@ function directionLabel(route, goBack) {
   return '往' + (goBack === 1 ? r.destination : r.departure);
 }
 
+/* ---------- motion 套用 ---------- */
+if (window.Motion) Motion.injectCss();
+var favSortable = null;
+var suppressUnfavUntil = 0;
+var etaNumCache = {}; /* fetch 重繪 DOM 後仍記得前一分鐘值 */
+function setEtaText(el, eta) {
+  var m = /^(\d+) 分$/.exec(eta.main);
+  el.className = 'eta-main ' + eta.cls;
+  if (!m || !window.Motion) { el.textContent = eta.main;  return; }
+  var to = Number(m[1]);
+  var key = el.getAttribute('data-eta-fav') ||
+    (state.route + ':' + state.direction + ':' + el.getAttribute('data-eta-stop'));
+  var prev = etaNumCache[key];
+  etaNumCache[key] = to;
+  if (prev === to) { el.textContent = eta.main; return; }
+  if (prev == null) { el.textContent = eta.main; return; } /* 首次直接顯示,不從 0 滾 */
+  Motion.animateNumber(el, to, { duration: 350, from: prev,
+    format: function (v) { return Math.round(v) + ' 分'; } });
+}
+function bindFavSortable() {
+  if (!window.Motion) return;
+  if (favSortable) favSortable.destroy();
+  favSortable = Motion.makeSortable($('fav-list'), {
+    handleSelector: '[data-unfav]', longPress: 300,
+    onReorder: function (oldIndex, newIndex) {
+      state.favorites = Motion.moveInArray(state.favorites, oldIndex, newIndex);
+      saveFavorites(); /* 順序存回收藏,重整保留;格式 id+routeName 不變 */
+      suppressUnfavUntil = Date.now() + 400; /* 拖完放手不誤觸取消收藏 */
+    }
+  });
+}
+
 function renderFavorites() {
   var list = $('fav-list');
   $('fav-empty').hidden = state.favorites.length > 0;
@@ -603,10 +947,11 @@ function renderFavorites() {
         '<div class="eta-sub">' + escapeHtml(eta.sub) + '</div>' +
       '</div>' +
       '<button type="button" class="btn btn-quiet btn-square fav-btn" aria-pressed="true"' +
-        ' aria-label="取消收藏" data-unfav="' +
+        ' aria-label="取消收藏" title="長按拖曳排序" data-unfav="' +
         escapeHtml(favKey(fav.route, fav.goBack, fav.sid)) + '">★</button>' +
     '</li>';
   }).join('');
+  bindFavSortable();
 }
 
 function renderStops() {
@@ -662,15 +1007,13 @@ function tickCountdown() {
   document.querySelectorAll('[data-eta-stop]').forEach(function (el) {
     var stop = findStop(state.route, state.direction, Number(el.getAttribute('data-eta-stop')));
     var eta = etaDisplay(stop);
-    el.textContent = eta.main;
-    el.className = 'eta-main ' + eta.cls;
+    setEtaText(el, eta);
   });
   document.querySelectorAll('[data-eta-fav]').forEach(function (el) {
     var parts = el.getAttribute('data-eta-fav').split(':');
     var stop = findStop(parts[0], Number(parts[1]), Number(parts[2]));
     var eta = etaDisplay(stop);
-    el.textContent = eta.main;
-    el.className = 'eta-main ' + eta.cls;
+    setEtaText(el, eta);
   });
   updateStatus();
 }
@@ -826,6 +1169,7 @@ document.addEventListener('click', function (event) {
     return;
   }
   var unfavBtn = event.target.closest('[data-unfav]');
+  if (unfavBtn && Date.now() < suppressUnfavUntil) return;
   if (unfavBtn) {
     var key = unfavBtn.getAttribute('data-unfav');
     state.favorites = state.favorites.filter(function (f) {
