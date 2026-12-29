@@ -4,7 +4,7 @@
 
 **[下載 APK](https://github.com/xing-922/taichung-bus/releases/latest/download/taichung-bus.apk)**　·　[網頁版](https://xing-922.github.io/taichung-bus/)　·　[Releases](https://github.com/xing-922/taichung-bus/releases)　·　[更新紀錄](CHANGELOG.md)
 
-> 目前 APK 版本 **0.1.6**；安裝後第一次開啟會自動熱更新網頁部分到 **0.1.7**，不用重裝。
+> 目前 APK 版本 **0.1.6**；安裝後第一次開啟會自動熱更新網頁部分到 **0.1.9**，不用重裝。
 
 ## 功能
 
@@ -19,7 +19,7 @@
   - 收藏常用站牌，一打開就看得到
   - 收藏存在手機本機，App 與桌面小工具共用
 - **桌面小工具**
-  - 黑色緊湊版面，顯示收藏站牌的即時到站
+  - 黑色緊湊版面，顯示收藏站牌（長按星號拖曳排序）的即時到站
   - 約每分鐘自動更新，點 ↻ 馬上更新，點其他地方開啟 App
   - 可在 App 內關閉自動更新，比較省電
 - **熱更新**

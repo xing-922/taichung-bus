@@ -1,4 +1,4 @@
-/* motion.js 內嵌版 sha256:9992f84c(熱更新五檔清單不變) */
+/* motion.js 內嵌版 sha256:7fb56327(熱更新五檔清單不變) */
 /*
  * motion.js — 原生輕量動效包（單檔、零依賴、不用 build）
  * 用法（瀏覽器）：以 script 標籤載入 motion.js 後用 window.Motion
@@ -251,6 +251,7 @@
         ordered.forEach(function (el) { listEl.appendChild(el); });
         if (opts.onReorder) opts.onReorder(d.oldIndex, d.targetIndex, ordered);
       }
+      if (opts.onDragEnd) opts.onDragEnd(d.oldIndex, d.targetIndex);
     }
 
     function onPointerDown(e) {
@@ -277,7 +278,10 @@
       }
     }
     function onPointerUp() {
-      if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+      if (pressTimer) {
+        clearTimeout(pressTimer); pressTimer = null;
+        if (opts.onDragEnd) opts.onDragEnd(-1, -1); /* 長按未成拖也通知補渲染 */
+      }
       end();
     }
 
@@ -287,7 +291,10 @@
     listEl.addEventListener('pointercancel', onPointerUp);
 
     return {
+      /* 拖拽中（含長按等待）為 true；呼叫端據此延後重繪，避免 innerHTML 重建中斷拖拽 */
+      isDragging: function () { return !!drag || !!pressTimer; },
       destroy: function () {
+        if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
         listEl.removeEventListener('pointerdown', onPointerDown);
         listEl.removeEventListener('pointermove', move);
         listEl.removeEventListener('pointerup', onPointerUp);
@@ -896,6 +903,7 @@ function directionLabel(route, goBack) {
 /* ---------- motion 套用 ---------- */
 if (window.Motion) Motion.injectCss();
 var favSortable = null;
+var favRenderPending = false; /* 拖拽中到來的重繪延後到放手後補做 */
 var suppressUnfavUntil = 0;
 var etaNumCache = {}; /* fetch 重繪 DOM 後仍記得前一分鐘值 */
 function setEtaText(el, eta) {
@@ -921,11 +929,18 @@ function bindFavSortable() {
       state.favorites = Motion.moveInArray(state.favorites, oldIndex, newIndex);
       saveFavorites(); /* 順序存回收藏,重整保留;格式 id+routeName 不變 */
       suppressUnfavUntil = Date.now() + 400; /* 拖完放手不誤觸取消收藏 */
+    },
+    onDragEnd: function () {
+      if (favRenderPending) { favRenderPending = false; renderFavorites(); }
     }
   });
 }
 
 function renderFavorites() {
+  if (favSortable && favSortable.isDragging()) {
+    favRenderPending = true; /* 拖拽中不重建 innerHTML，放手後 onDragEnd 補渲染 */
+    return;
+  }
   var list = $('fav-list');
   $('fav-empty').hidden = state.favorites.length > 0;
   list.innerHTML = state.favorites.map(function (fav) {
