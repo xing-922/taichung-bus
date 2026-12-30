@@ -255,3 +255,6 @@ main { grid-auto-rows: auto; align-content: start; }
   :root { --app-bg: #121826; --app-card: #1c2638; --app-border: #31415e; }
   .card { box-shadow: 0 2px 10px rgba(0,0,0,.5); }
 }
+
+/* readability-20261230 */
+body{line-height:1.6}p,li{line-height:1.6}
