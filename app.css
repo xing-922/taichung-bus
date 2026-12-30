@@ -249,3 +249,9 @@ main { grid-auto-rows: auto; align-content: start; }
 /* motion 套用 */
 .eta-main{font-variant-numeric:tabular-nums}
 .motion-dragging{box-shadow:0 4px 14px rgba(0,0,0,.35)}
+
+/* 深色分層：底 #121826 → 卡片 #1c2638，陰影可見（淺色模式不動） */
+@media (prefers-color-scheme: dark) {
+  :root { --app-bg: #121826; --app-card: #1c2638; --app-border: #31415e; }
+  .card { box-shadow: 0 2px 10px rgba(0,0,0,.5); }
+}

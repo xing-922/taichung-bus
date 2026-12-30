@@ -4,7 +4,7 @@
 
 **[下載 APK](https://github.com/xing-922/taichung-bus/releases/latest/download/taichung-bus.apk)**　·　[網頁版](https://xing-922.github.io/taichung-bus/)　·　[Releases](https://github.com/xing-922/taichung-bus/releases)　·　[更新紀錄](CHANGELOG.md)
 
-> 目前 APK 版本 **0.1.6**；安裝後第一次開啟會自動熱更新網頁部分到 **0.1.9**，不用重裝。
+> 目前 APK 版本 **0.1.6**；安裝後第一次開啟會自動熱更新網頁部分到 **0.1.10**，不用重裝。
 
 ## 功能
 
