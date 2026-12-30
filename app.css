@@ -258,3 +258,4 @@ main { grid-auto-rows: auto; align-content: start; }
 
 /* readability-20261230 */
 body{line-height:1.6}p,li{line-height:1.6}
+h1,h2,h3{word-break:keep-all;text-wrap:balance}p,li{word-break:keep-all;overflow-wrap:break-word;text-wrap:pretty}a{overflow-wrap:anywhere}
